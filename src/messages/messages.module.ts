@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { MessageEmailLog, MessageEmailLogSchema } from '../email/message-email-log.entity';
+import { MessageEmailService } from '../email/message-email.service';
 import { PushModule } from '../push/push.module';
 import { SharedAuthModule } from '../shared/auth/shared-auth.module';
 import { SharedNotificationWriterModule } from '../shared/data-access/shared-notification-writer.module';
@@ -20,13 +22,14 @@ import { MessagesService } from './messages.service';
       { name: MessageRequest.name, schema: MessageRequestSchema },
       { name: DirectMessage.name, schema: DirectMessageSchema },
       { name: UserRef.name, schema: UserRefSchema },
+      { name: MessageEmailLog.name, schema: MessageEmailLogSchema },
     ]),
     SharedAuthModule,
     SharedNotificationWriterModule,
     SharedEventsModule,
     PushModule,
   ],
-  providers: [MessagesService, MembershipGuardService],
+  providers: [MessagesService, MembershipGuardService, MessageEmailService],
   controllers: [MessagesController],
   exports: [MessagesService],
 })

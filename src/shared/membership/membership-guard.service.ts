@@ -10,6 +10,8 @@ export class UserRef {
   @Prop() personal_tier_expires_at?: Date;
   @Prop() firstName?: string;
   @Prop() lastName?: string;
+  @Prop() email?: string;
+  @Prop() preferredLanguage?: string;
 }
 
 export type UserRefDocument = HydratedDocument<UserRef>;

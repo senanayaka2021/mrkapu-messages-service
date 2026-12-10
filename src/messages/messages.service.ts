@@ -18,6 +18,7 @@ import {
   UserRefDocument,
 } from '../shared/membership/membership-guard.service';
 import { PushService } from '../push/push.service';
+import { MessageEmailService } from '../email/message-email.service';
 import { DirectMessage } from './direct-message.entity';
 import { MessageRequest } from './message-request.entity';
 
@@ -34,6 +35,7 @@ export class MessagesService {
     @InjectModel(UserRef.name)
     private readonly userRefModel: Model<UserRefDocument>,
     private readonly pushService: PushService,
+    private readonly messageEmail: MessageEmailService,
   ) {}
 
   async requestChat(requesterId: string, recipientId: string) {
@@ -173,14 +175,24 @@ export class MessagesService {
       }),
     );
 
-    await this.pushService.notifyNewMessage({
-      messageId: message._id.toString(),
-      senderId,
-      senderName: await this.shortNameOf(senderId),
-      recipientId,
-      text: cleanText,
-      createdAt: (message as unknown as { createdAt: Date }).createdAt,
-    });
+    const senderName = await this.shortNameOf(senderId);
+    // Both never throw.
+    await Promise.all([
+      this.pushService.notifyNewMessage({
+        messageId: message._id.toString(),
+        senderId,
+        senderName,
+        recipientId,
+        text: cleanText,
+        createdAt: (message as unknown as { createdAt: Date }).createdAt,
+      }),
+      this.messageEmail.notifyNewMessage({
+        messageId: message._id.toString(),
+        senderId,
+        senderName,
+        recipientId,
+      }),
+    ]);
 
     return message.toObject();
   }

@@ -26,6 +26,11 @@ provider:
     FIREBASE_PROJECT_ID: ${env:FIREBASE_PROJECT_ID, ''}
     FIREBASE_CLIENT_EMAIL: ${env:FIREBASE_CLIENT_EMAIL, ''}
     FIREBASE_PRIVATE_KEY: ${env:FIREBASE_PRIVATE_KEY, ''}
+    # "You have a new message" emails. EMAIL_PROVIDER resend (default) or ses;
+    # ses only reaches every address once SES production access is granted.
+    EMAIL_PROVIDER: ${env:EMAIL_PROVIDER, 'resend'}
+    RESEND_API_KEY: ${env:RESEND_API_KEY, ''}
+    EMAIL_FROM_ADDRESS: ${env:EMAIL_FROM_ADDRESS, 'MrKapu <noreply@mrkapu.com>'}
 
   iam:
     role:
@@ -34,6 +39,10 @@ provider:
           Action:
             - events:PutEvents
           Resource: '*'
+        - Effect: Allow
+          Action:
+            - ses:SendEmail
+          Resource: arn:aws:ses:${self:provider.region}:${aws:accountId}:identity/mrkapu.com
 
   httpApi:
     cors:
