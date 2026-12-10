@@ -2,7 +2,9 @@ import { Controller, Get, Headers, Param, Patch } from '@nestjs/common';
 import { ActorAuthService } from '../shared/auth/actor-auth.service';
 import { NotificationsService } from './notifications.service';
 
-@Controller('notifications')
+// The website and app call /messages/notifications (everything else here is
+// under /messages); /notifications stays for older callers.
+@Controller(['messages/notifications', 'notifications'])
 export class NotificationsController {
   constructor(
     private readonly notificationsService: NotificationsService,
