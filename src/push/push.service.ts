@@ -116,23 +116,57 @@ export class PushService {
       const messages: TokenMessage[] = devices.map((d) =>
         d.userId === msg.recipientId
           ? this.visibleMessage(d.token, d.platform, title, body, data)
-          : this.silentMessage(d.token, d.platform, data),
+          : this.silentMessage(d.token, data),
       );
 
-      const res = await messaging.sendEach(messages);
-      const dead: string[] = [];
-      res.responses.forEach((r, i) => {
-        if (!r.success && r.error && DEAD_TOKEN_CODES.has(r.error.code)) {
-          dead.push(devices[i].token);
-        } else if (!r.success) {
-          this.logger.warn(`FCM send failed: ${r.error?.code} ${r.error?.message}`);
-        }
-      });
-      if (dead.length) {
-        await this.deviceTokenModel.deleteMany({ token: { $in: dead } }).exec();
-      }
+      await this.sendAll(messaging, messages);
     } catch (err) {
       this.logger.error(`Push for message ${msg.messageId} failed: ${(err as Error).message}`);
+    }
+  }
+
+  // Takes a deleted message off both people's phones while the app is open.
+  // Phones only: a browser has to show a notification for every push, so the
+  // website re-reads the open chat instead. Never throws.
+  async notifyMessageDeleted(msg: {
+    messageId: string;
+    senderId: string;
+    recipientId: string;
+  }) {
+    try {
+      const messaging = this.getMessaging();
+      if (!messaging) return;
+      const devices = await this.deviceTokenModel
+        .find({
+          userId: { $in: [msg.senderId, msg.recipientId] },
+          platform: { $ne: 'web' },
+        })
+        .lean()
+        .exec();
+      if (!devices.length) return;
+      const data = { kind: 'message_deleted', ...msg };
+      await this.sendAll(
+        messaging,
+        devices.map((d) => this.silentMessage(d.token, data)),
+      );
+    } catch (err) {
+      this.logger.error(`Push for deleted message ${msg.messageId} failed: ${(err as Error).message}`);
+    }
+  }
+
+  // Sends, and drops tokens that will never work again.
+  private async sendAll(messaging: Messaging, messages: TokenMessage[]) {
+    const res = await messaging.sendEach(messages);
+    const dead: string[] = [];
+    res.responses.forEach((r, i) => {
+      if (!r.success && r.error && DEAD_TOKEN_CODES.has(r.error.code)) {
+        dead.push(messages[i].token);
+      } else if (!r.success) {
+        this.logger.warn(`FCM send failed: ${r.error?.code} ${r.error?.message}`);
+      }
+    });
+    if (dead.length) {
+      await this.deviceTokenModel.deleteMany({ token: { $in: dead } }).exec();
     }
   }
 
@@ -169,7 +203,6 @@ export class PushService {
 
   private silentMessage(
     token: string,
-    platform: DevicePlatform,
     data: Record<string, string>,
   ): TokenMessage {
     const silentData = { ...data, silent: '1' };

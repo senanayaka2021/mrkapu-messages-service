@@ -162,6 +162,7 @@ export class MessagesService {
       message: cleanText,
       fromUserId: senderId,
       isRead: false,
+      metadata: { messageId: message._id.toString() },
     });
 
     await this.eventPublisher.publish(
@@ -182,6 +183,45 @@ export class MessagesService {
     });
 
     return message.toObject();
+  }
+
+  // Deletes a message for both people: its text is erased here and the copy
+  // in the recipient's notifications goes too. Only the sender can; anyone
+  // else gets the same 404 as for a message that doesn't exist.
+  async deleteDirectMessage(actorId: string, id: string) {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new NotFoundException('Message not found');
+    }
+    const before = await this.directMessageModel
+      .findOneAndUpdate(
+        { _id: id, senderId: actorId, deletedAt: { $exists: false } },
+        { $set: { text: '', deletedAt: new Date() } },
+        { new: false },
+      )
+      .lean()
+      .exec();
+    if (!before) {
+      const alreadyDeleted = await this.directMessageModel.exists({
+        _id: id,
+        senderId: actorId,
+      });
+      if (!alreadyDeleted) throw new NotFoundException('Message not found');
+      return { ok: true };
+    }
+
+    await this.notificationWriter.removeForMessage({
+      messageId: id,
+      senderId: actorId,
+      recipientId: before.recipientId,
+      text: before.text,
+      sentAt: (before as unknown as { createdAt: Date }).createdAt,
+    });
+    await this.pushService.notifyMessageDeleted({
+      messageId: id,
+      senderId: actorId,
+      recipientId: before.recipientId,
+    });
+    return { ok: true };
   }
 
   // First name + last initial — the same as the conversation list shows.
@@ -207,7 +247,12 @@ export class MessagesService {
   async listConversations(actorId: string) {
     const rows = await this.directMessageModel
       .aggregate([
-        { $match: { $or: [{ senderId: actorId }, { recipientId: actorId }] } },
+        {
+          $match: {
+            $or: [{ senderId: actorId }, { recipientId: actorId }],
+            deletedAt: { $exists: false },
+          },
+        },
         { $sort: { createdAt: -1, _id: -1 } },
         {
           $group: {
@@ -265,16 +310,19 @@ export class MessagesService {
         { $set: { readAt: new Date() } },
       )
       .exec();
-    return this.directMessageModel
+    // The newest 100, oldest of them first.
+    const newest = await this.directMessageModel
       .find({
         $or: [
           { senderId: actorId, recipientId: withUserId },
           { senderId: withUserId, recipientId: actorId },
         ],
+        deletedAt: { $exists: false },
       })
-      .sort({ createdAt: 1, _id: 1 })
+      .sort({ createdAt: -1, _id: -1 })
       .limit(100)
       .lean()
       .exec();
+    return newest.reverse();
   }
 }

@@ -13,6 +13,11 @@ export class DirectMessage {
 
   @Prop()
   readAt?: Date;
+
+  // Set when the sender deleted it. The text is erased then; the empty row
+  // stays so the two people still count as having a conversation.
+  @Prop()
+  deletedAt?: Date;
 }
 
 export const DirectMessageSchema = SchemaFactory.createForClass(DirectMessage);

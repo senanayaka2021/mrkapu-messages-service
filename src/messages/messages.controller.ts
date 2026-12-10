@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   Param,
@@ -123,5 +124,15 @@ export class MessagesController {
       body.recipientId,
       body.text,
     );
+  }
+
+  // Members delete messages they sent, for both people.
+  @Delete('direct/:id')
+  async deleteDirectMessage(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('id') id: string,
+  ) {
+    const actorId = this.actorAuthService.getActorIdFromAuth(authorization);
+    return this.messagesService.deleteDirectMessage(actorId, id);
   }
 }
